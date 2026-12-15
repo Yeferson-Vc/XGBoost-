@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portal · Sequías Ayacucho</title>
+<meta name="robots" content="noindex">
+<script>try{var t=localStorage.getItem('ay-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,300..700&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/duotone/style.css">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
+<link rel="stylesheet" href="/admin.css">
+<script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js"></script>
+</head>
+<body class="dash">
+
+<!-- LOGIN -->
+<main class="auth-page" id="loginView" hidden>
+  <div class="auth-top">
+    <a class="icon-d" href="/" aria-label="Volver al sitio"><i class="ph-duotone ph-house" aria-hidden="true"></i></a>
+    <button class="icon-d" data-theme-toggle aria-label="Cambiar tema"><i class="ph-duotone ph-moon-stars" aria-hidden="true"></i></button>
+  </div>
+  <form class="auth-card" id="loginForm">
+    <div class="auth-logo"><img src="/logo.svg" alt="" width="64" height="64"></div>
+    <h1>Bienvenido</h1>
+    <p class="auth-lead">Ingrese al portal del sistema de sequías de Ayacucho.</p>
+    <label class="field">Usuario
+      <span class="in-ic"><i class="ph-duotone ph-user" aria-hidden="true"></i><input name="usuario" autocomplete="username" required autofocus></span>
+    </label>
+    <label class="field">Contraseña
+      <span class="in-ic"><i class="ph-duotone ph-lock-key" aria-hidden="true"></i><input name="clave" type="password" autocomplete="current-password" required>
+      <button type="button" class="auth-eye" aria-label="Mostrar contraseña" id="eye"><i class="ph-duotone ph-eye" aria-hidden="true"></i></button></span>
+    </label>
+    <p class="inline-msg t-crit" id="loginErr" role="alert" hidden></p>
+    <button class="btn-d primary auth-submit" type="submit"><i class="ph-duotone ph-sign-in" aria-hidden="true"></i>Ingresar</button>
+    <p class="auth-foot"><iconify-icon class="fx-s" icon="fluent-emoji-flat:shield" aria-hidden="true"></iconify-icon>Acceso solo para usuarios autorizados</p>
+  </form>
+</main>
+
+<!-- APP -->
+<div class="shell" id="appView" hidden>
+  <aside class="side" id="side">
+    <a class="side-brand" href="/"><img src="/logo.svg" alt="" width="32" height="32"><span><b>SEQUÍA</b><i>AYACUCHO</i></span></a>
+    <p class="side-label">Módulos</p>
+    <a class="side-link" href="#predecir"><span class="ic ic-orange"><iconify-icon class="fx" icon="fluent-emoji-flat:droplet" aria-hidden="true"></iconify-icon></span>Predecir</a>
+    <a class="side-link" href="#resumen"><span class="ic ic-blue"><iconify-icon class="fx" icon="fluent-emoji-flat:bar-chart" aria-hidden="true"></iconify-icon></span>Resumen</a>
+    <a class="side-link" href="#historial"><span class="ic ic-green"><iconify-icon class="fx" icon="fluent-emoji-flat:card-file-box" aria-hidden="true"></iconify-icon></span>Historial</a>
+    <a class="side-link" href="#ajustes"><span class="ic ic-violet"><iconify-icon class="fx" icon="fluent-emoji-flat:gear" aria-hidden="true"></iconify-icon></span>Ajustes</a>
+    <div class="side-foot">
+      <div class="side-user"><span class="avatar" id="avatar">AD</span><div><b id="userName">admin</b><small class="mono">Administrador</small></div></div>
+      <a class="side-link" href="/"><span class="ic ic-gray"><iconify-icon class="fx" icon="fluent-emoji-flat:globe-showing-americas" aria-hidden="true"></iconify-icon></span>Ver sitio</a>
+      <button class="side-link exit" id="logout"><span class="ic ic-red"><iconify-icon class="fx" icon="fluent-emoji-flat:door" aria-hidden="true"></iconify-icon></span>Cerrar sesión</button>
+    </div>
+  </aside>
+  <div class="side-scrim" id="scrim"></div>
+
+  <div class="main">
+    <header class="dash-top">
+      <button class="icon-d burger-d" id="burger" aria-label="Abrir menú"><i class="ph-duotone ph-list" aria-hidden="true"></i></button>
+      <nav class="crumbs"><a href="/">Inicio</a><span>/</span><b id="crumb">Predecir</b></nav>
+      <div class="top-actions">
+        <button class="icon-d" id="refresh" aria-label="Actualizar datos"><i class="ph-duotone ph-arrows-clockwise" aria-hidden="true"></i></button>
+        <button class="icon-d" data-theme-toggle aria-label="Cambiar tema"><i class="ph-duotone ph-moon-stars" aria-hidden="true"></i></button>
+      </div>
+    </header>
+
+    <div class="dash-body">
+      <!-- PREDECIR -->
+      <section class="page" data-view="predecir">
+        <div class="page-head">
+          <div><p class="kicker">Módulo predictivo</p><h1>Estimar el caudal del mes siguiente</h1>
+          <p class="lead">Ingrese los datos de la subcuenca al cierre del mes. El resultado se guarda en el historial.</p></div>
+        </div>
+        <div class="pred-grid">
+          <form class="dcard" id="predForm" novalidate>
+            <div class="dcard-h"><h2>Datos de entrada</h2>
+              <div class="seg compact" role="group" aria-label="Cargar ejemplo">
+                <button type="button" data-ej="estiaje"><iconify-icon class="fx-s" icon="fluent-emoji-flat:sun" aria-hidden="true"></iconify-icon>Estiaje</button>
+                <button type="button" data-ej="lluvias"><iconify-icon class="fx-s" icon="fluent-emoji-flat:cloud-with-rain" aria-hidden="true"></iconify-icon>Lluvias</button>
+                <button type="button" data-ej="seco"><iconify-icon class="fx-s" icon="fluent-emoji-flat:fire" aria-hidden="true"></iconify-icon>Año seco</button>
+              </div>
+            </div>
+            <fieldset>
+              <legend><iconify-icon class="fx-m" icon="fluent-emoji-flat:water-wave" aria-hidden="true"></iconify-icon>Caudal (m³/s)</legend>
+              <div class="fields">
+                <label class="field">Mes actual<input name="q" type="number" step="any" min="0" inputmode="decimal" required></label>
+                <label class="field">Hace 1 mes<input name="q_lag1" type="number" step="any" min="0" inputmode="decimal" required></label>
+                <label class="field">Hace 2 meses<input name="q_lag2" type="number" step="any" min="0" inputmode="decimal" required></label>
+                <label class="field">Hace 3 meses<input name="q_lag3" type="number" step="any" min="0" inputmode="decimal" required></label>
+                <label class="field">Mismo mes, año pasado<input name="q_lag12" type="number" step="any" min="0" inputmode="decimal" required></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend><iconify-icon class="fx-m" icon="fluent-emoji-flat:cloud-with-rain" aria-hidden="true"></iconify-icon>Precipitación (mm)</legend>
+              <div class="fields">
+                <label class="field">Lluvia del mes<input name="pr" type="number" step="any" min="0" inputmode="decimal" required></label>
+                <label class="field">Acumulada 3 meses<input name="pr_acum3" type="number" step="any" min="0" inputmode="decimal" required></label>
+                <label class="field">Acumulada 6 meses<input name="pr_acum6" type="number" step="any" min="0" inputmode="decimal" required></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend><iconify-icon class="fx-m" icon="fluent-emoji-flat:calendar" aria-hidden="true"></iconify-icon>Mes a predecir y umbral</legend>
+              <div class="fields">
+                <label class="field">Mes predicho
+                  <select name="mes_sig" required>
+                    <option value="1">Enero</option><option value="2">Febrero</option><option value="3">Marzo</option>
+                    <option value="4">Abril</option><option value="5">Mayo</option><option value="6">Junio</option>
+                    <option value="7">Julio</option><option value="8">Agosto</option><option value="9">Septiembre</option>
+                    <option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option>
+                  </select>
+                </label>
+                <label class="field">Umbral P20 <small>opcional</small><input name="p20" type="number" step="any" min="0" inputmode="decimal"></label>
+              </div>
+            </fieldset>
+            <p class="inline-msg t-crit" id="predErr" role="alert" hidden></p>
+            <div class="row-btns">
+              <button class="btn-d primary" type="submit"><iconify-icon class="fx-s" icon="fluent-emoji-flat:high-voltage" aria-hidden="true"></iconify-icon>Calcular</button>
+              <button class="btn-d" type="reset"><i class="ph-duotone ph-eraser" aria-hidden="true"></i>Limpiar</button>
+            </div>
+          </form>
+
+          <div class="dcard result" aria-live="polite">
+            <div class="empty-state" id="resEmpty"><span class="ic ic-blue big-ic"><iconify-icon class="fx" icon="fluent-emoji-flat:droplet" aria-hidden="true"></iconify-icon></span><p>Cargue un ejemplo o escriba los datos y presione <b>Calcular</b>.</p></div>
+            <div id="resBody" hidden>
+              <p class="kicker">Caudal estimado · <span id="resMes"></span></p>
+              <p class="bigq"><b class="mono" id="resQ">–</b><span>m³/s</span></p>
+              <p class="note" id="resCambio"></p>
+              <div class="brief" id="resSem" hidden><span class="sem-ic"><iconify-icon class="fx" icon="fluent-emoji-flat:vertical-traffic-light" aria-hidden="true"></iconify-icon></span><div><b id="resSemTxt"></b><p id="resSemDesc"></p></div></div>
+              <div class="bars" id="resBars"></div>
+              <p class="meta"><iconify-icon class="fx-s" icon="fluent-emoji-flat:check-mark-button" aria-hidden="true"></iconify-icon>Guardado en el historial <span id="resFuente"></span></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RESUMEN -->
+      <section class="page" data-view="resumen" hidden>
+        <div class="page-head">
+          <div><p class="kicker">Panel</p><h1>Resumen de predicciones</h1>
+          <p class="lead">Indicadores de todas las predicciones hechas en el portal.</p></div>
+        </div>
+        <div class="tiles">
+          <div class="tile"><span class="ic ic-blue"><iconify-icon class="fx" icon="fluent-emoji-flat:bar-chart" aria-hidden="true"></iconify-icon></span><div><b class="mono" id="kTotal">–</b><span>Predicciones totales</span></div></div>
+          <div class="tile"><span class="ic ic-green"><iconify-icon class="fx" icon="fluent-emoji-flat:spiral-calendar" aria-hidden="true"></iconify-icon></span><div><b class="mono" id="kHoy">–</b><span>Últimas 24 horas</span></div></div>
+          <div class="tile"><span class="ic ic-violet"><iconify-icon class="fx" icon="fluent-emoji-flat:water-wave" aria-hidden="true"></iconify-icon></span><div><b class="mono" id="kProm">–</b><span>Caudal promedio (m³/s)</span></div></div>
+          <div class="tile"><span class="ic ic-red"><iconify-icon class="fx" icon="fluent-emoji-flat:warning" aria-hidden="true"></iconify-icon></span><div><b class="mono" id="kRojo">–</b><span>En semáforo rojo</span></div></div>
+        </div>
+        <div class="grid-2">
+          <div class="dcard">
+            <div class="dcard-h"><h2>Semáforo</h2><span class="badge t-derived">DERIVADO</span></div>
+            <p class="dcard-lead">Solo las predicciones con umbral P20 tienen semáforo.</p>
+            <div id="semBars" class="bars"></div>
+          </div>
+          <div class="dcard">
+            <div class="dcard-h"><h2>Actividad, últimos 14 días</h2></div>
+            <p class="dcard-lead">Número de predicciones por día.</p>
+            <div id="chartDias" class="chart"></div>
+          </div>
+        </div>
+        <div class="dcard">
+          <div class="dcard-h"><h2>Por mes predicho</h2></div>
+          <div class="tablewrap"><table class="kv"><thead><tr><th>Mes</th><th class="num">Predicciones</th><th class="num">Caudal promedio (m³/s)</th></tr></thead><tbody id="tMeses"></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- HISTORIAL -->
+      <section class="page" data-view="historial" hidden>
+        <div class="page-head">
+          <div><p class="kicker">Datos</p><h1>Historial</h1><p class="lead">Entradas y resultados de cada predicción, la más reciente primero.</p></div>
+          <div class="row-btns">
+            <button class="btn-d" id="csv"><iconify-icon class="fx-s" icon="fluent-emoji-flat:page-facing-up" aria-hidden="true"></iconify-icon>Exportar CSV</button>
+            <button class="btn-d danger" id="clearAll"><iconify-icon class="fx-s" icon="fluent-emoji-flat:wastebasket" aria-hidden="true"></iconify-icon>Borrar todo</button>
+          </div>
+        </div>
+        <div class="dcard">
+          <div class="toolbar">
+            <div class="seg compact" id="filtro" role="group" aria-label="Filtrar por semáforo">
+              <button aria-pressed="true" data-f="">Todas</button><button data-f="rojo"><i class="dot t-crit"></i>Rojo</button><button data-f="naranja"><i class="dot t-warn"></i>Naranja</button>
+              <button data-f="amarillo"><i class="dot t-watch"></i>Amarillo</button><button data-f="verde"><i class="dot t-ok"></i>Verde</button><button data-f="sin_umbral">Sin umbral</button>
+            </div>
+            <span class="meta" id="count"></span>
+          </div>
+          <div class="tablewrap"><table class="kv">
+            <thead><tr><th>Fecha</th><th>Mes</th><th class="num">Q actual</th><th class="num hide-s">Lluvia</th><th class="num hide-s">P20</th><th class="num">Q estimado</th><th>Semáforo</th><th></th></tr></thead>
+            <tbody id="tHist"></tbody>
+          </table></div>
+          <div class="empty-state" id="histEmpty" hidden><span class="ic ic-gray big-ic"><iconify-icon class="fx" icon="fluent-emoji-flat:inbox-tray" aria-hidden="true"></iconify-icon></span><p>Aún no hay predicciones. <a href="#predecir">Haga la primera</a>.</p></div>
+        </div>
+      </section>
+
+      <!-- AJUSTES -->
+      <section class="page" data-view="ajustes" hidden>
+        <div class="page-head"><div><p class="kicker">Cuenta</p><h1>Ajustes</h1></div></div>
+        <div class="grid-2">
+          <form class="dcard" id="pwForm">
+            <div class="dcard-h"><h2>Cambiar contraseña</h2><span class="ic ic-violet"><iconify-icon class="fx" icon="fluent-emoji-flat:key" aria-hidden="true"></iconify-icon></span></div>
+            <label class="field">Contraseña actual<input name="actual" type="password" autocomplete="current-password" required></label>
+            <label class="field">Nueva contraseña<input name="nueva" type="password" minlength="6" autocomplete="new-password" required></label>
+            <p class="inline-msg" id="pwMsg" hidden></p>
+            <div class="row-btns"><button class="btn-d primary" type="submit"><iconify-icon class="fx-s" icon="fluent-emoji-flat:floppy-disk" aria-hidden="true"></iconify-icon>Guardar</button></div>
+          </form>
+          <div class="dcard">
+            <div class="dcard-h"><h2>Modelo</h2><span class="ic ic-blue"><iconify-icon class="fx" icon="fluent-emoji-flat:deciduous-tree" aria-hidden="true"></iconify-icon></span></div>
+            <table class="kv compact"><tbody id="tModelo"></tbody></table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<dialog class="dlg" id="dlg">
+  <form method="dialog" class="dlg-in">
+    <div class="dlg-h"><span class="ic ic-red"><iconify-icon class="fx" icon="fluent-emoji-flat:wastebasket" aria-hidden="true"></iconify-icon></span><h2 id="dlgTitle">Confirmar</h2></div>
+    <p id="dlgText"></p>
+    <div class="dlg-f"><button class="btn-d" value="no">Cancelar</button><button class="btn-d danger" value="si">Borrar</button></div>
+  </form>
+</dialog>
+
+<script src="/admin.js"></script>
+</body>
+</html>

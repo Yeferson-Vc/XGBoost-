@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sequías hidrológicas en Ayacucho · Sistema predictivo y prescriptivo</title>
+<meta name="description" content="Sistema predictivo y prescriptivo de sequías hidrológicas en Ayacucho. UNSCH, Escuela Profesional de Ingeniería de Sistemas.">
+<script>try{var q=new URLSearchParams(location.search).get('theme');var t=q||localStorage.getItem('ay-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,300..700&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/duotone/style.css">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
+<link rel="stylesheet" href="/styles.css">
+<script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js"></script>
+</head>
+<body>
+
+<header class="nav" id="nav">
+  <div class="wrap nav-in">
+    <a class="logo" href="#inicio" aria-label="Inicio">
+      <img src="/logo.svg" alt="" width="30" height="30">
+      <span><b>SEQUÍA</b><i>AYACUCHO</i></span>
+    </a>
+    <nav class="links" aria-label="Secciones">
+      <a href="#proyecto">Proyecto</a>
+      <a href="#mapa">Mapa</a>
+      <a href="#metodo">Método</a>
+      <a href="#equipo">Equipo</a>
+    </nav>
+    <div class="nav-act">
+      <button class="iconbtn" id="themeBtn" aria-label="Cambiar tema claro u oscuro"><i class="ph-duotone ph-moon-stars" aria-hidden="true"></i></button>
+      <a class="btn primary sm" href="/admin"><i class="ph-duotone ph-sign-in" aria-hidden="true"></i>Ingresar al portal</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- HERO -->
+  <section class="hero" id="inicio">
+    <div class="hero-glow" aria-hidden="true"></div>
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="wrap hero-split">
+      <div class="hero-copy">
+        <p class="eyebrow blur-in" style="--d:.05s">UNSCH · Ingeniería de Sistemas</p>
+        <h1 class="blur-in" style="--d:.15s">Anticipar la sequía hidrológica en <em>Ayacucho</em></h1>
+        <p class="lede blur-in" style="--d:.3s">Un sistema que estima el caudal del mes siguiente en cada subcuenca, detecta el déficit frente al umbral P20 y recomienda dónde intervenir con un presupuesto limitado.</p>
+        <div class="cta blur-in" style="--d:.45s">
+          <a class="btn primary" href="/admin">Ingresar al portal <span class="arr">→</span></a>
+          <a class="btn ghost" href="#mapa">Ver el mapa</a>
+        </div>
+        <div class="hero-proof blur-in" style="--d:.6s">
+          <div><b class="mono">1981–2020</b><span>Serie mensual PISCO_HyM_GR2M</span></div>
+          <div><b class="mono" data-count="11">11</b><span>Variables de entrada</span></div>
+          <div><b class="mono" id="nTrees" data-count="500">500</b><span>Árboles en el modelo</span></div>
+        </div>
+      </div>
+      <figure class="hero-visual">
+        <svg id="heroMap" viewBox="0 0 400 440" role="img" aria-label="Silueta de las provincias de Ayacucho"></svg>
+        <div class="fcard f1"><iconify-icon class="fx-c" icon="fluent-emoji-flat:chart-decreasing" aria-hidden="true"></iconify-icon><small>Umbral de déficit</small><b class="mono">P20</b><span>por subcuenca y mes</span></div>
+        <div class="fcard f2"><iconify-icon class="fx-c" icon="fluent-emoji-flat:spiral-calendar" aria-hidden="true"></iconify-icon><small>Horizonte</small><b class="mono">t + 1</b><span>caudal del mes siguiente</span></div>
+        <div class="fcard f3"><iconify-icon class="fx-c" icon="fluent-emoji-flat:hourglass-not-done" aria-hidden="true"></iconify-icon><small>Episodio</small><b class="mono">≥ 2</b><span>meses seguidos en déficit</span></div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- MISSION BAR -->
+  <section class="missionbar" aria-label="Cifras del proyecto">
+    <div class="wrap mb-grid">
+      <div><iconify-icon class="fx-mb" icon="fluent-emoji-flat:world-map" aria-hidden="true"></iconify-icon><b class="mono" data-count="3594">3594</b><span>Subcuencas en el producto nacional</span></div>
+      <div><iconify-icon class="fx-mb" icon="fluent-emoji-flat:satellite" aria-hidden="true"></iconify-icon><b class="mono" data-count="43">43</b><span>Estaciones usadas en la calibración</span></div>
+      <div><iconify-icon class="fx-mb" icon="fluent-emoji-flat:round-pushpin" aria-hidden="true"></iconify-icon><b class="mono" data-count="12">12</b><span>Provincias de Ayacucho</span></div>
+      <div><iconify-icon class="fx-mb" icon="fluent-emoji-flat:test-tube" aria-hidden="true"></iconify-icon><b class="mono">2016–2020</b><span>Periodo de prueba, nunca visto al entrenar</span></div>
+    </div>
+  </section>
+
+  <!-- PROYECTO -->
+  <section class="sec" id="proyecto">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="eyebrow">El problema</p>
+        <h2>El río avisa antes de secarse</h2>
+        <p class="lead">En Ayacucho la lluvia se concentra de diciembre a marzo y casi desaparece de mayo a agosto. En el estiaje el caudal depende del agua almacenada en la cuenca, así que una lluvia escasa se nota meses después. Medir y anticipar ese déficit permite actuar a tiempo.</p>
+      </div>
+      <div class="cards3">
+        <article class="pcard">
+          <div class="ic ic-blue"><iconify-icon class="fx" icon="fluent-emoji-flat:chart-increasing" aria-hidden="true"></iconify-icon></div>
+          <h3>Predictivo</h3>
+          <p>Con la información conocida al cierre del mes <i>t</i>, el modelo estima el caudal del mes <i>t+1</i> a partir de caudales recientes, lluvia acumulada y estacionalidad.</p>
+        </article>
+        <article class="pcard">
+          <div class="ic ic-orange"><iconify-icon class="fx" icon="fluent-emoji-flat:droplet" aria-hidden="true"></iconify-icon></div>
+          <h3>Detección</h3>
+          <p>Un mes es seco si su caudal cae por debajo del percentil 20 histórico de ese mes en esa subcuenca. Dos meses seguidos forman un episodio de sequía.</p>
+        </article>
+        <article class="pcard">
+          <div class="ic ic-green"><iconify-icon class="fx" icon="fluent-emoji-flat:vertical-traffic-light" aria-hidden="true"></iconify-icon></div>
+          <h3>Prescriptivo</h3>
+          <p>Un semáforo combina peligro, exposición y alerta. Una optimización entera elige qué intervenciones aplicar y dónde para reducir más riesgo con el presupuesto disponible.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAPA -->
+  <section class="sec band" id="mapa">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="eyebrow">Ámbito de estudio</p>
+        <h2>Mapa de Ayacucho</h2>
+        <p class="lead">Las 12 provincias de la región. Si tiene el archivo <code>sistema_web.json</code> que genera el cuaderno (etapa 10), cárguelo para ver cada subcuenca con su semáforo y su serie observada frente a la estimada.</p>
+      </div>
+      <div class="map-grid">
+        <div class="map-box">
+          <div id="map" aria-label="Mapa interactivo de Ayacucho"></div>
+          <div class="map-tools"><button type="button" id="tour">Recorrido</button><button type="button" id="verTodo">Toda la región</button></div>
+          <div class="map-legend" id="mapLegend" hidden>
+            <span><i class="dot t-crit"></i>Rojo</span><span><i class="dot t-warn"></i>Naranja</span>
+            <span><i class="dot t-watch"></i>Amarillo</span><span><i class="dot t-ok"></i>Verde</span>
+          </div>
+        </div>
+        <aside class="map-side">
+          <div class="panel">
+            <h3><iconify-icon class="fx-h" icon="fluent-emoji-flat:card-file-box" aria-hidden="true"></iconify-icon>Datos del sistema</h3>
+            <p class="note">Sin archivo cargado se muestran solo las provincias. El archivo se lee en su navegador; no se sube a ningún servidor.</p>
+            <label class="btn ghost file-btn">
+              <input type="file" id="fileJson" accept=".json,application/json">
+              <i class="ph-duotone ph-upload-simple" aria-hidden="true"></i>Cargar sistema_web.json
+            </label>
+            <p class="inline-msg t-crit" id="fileErr" role="alert" hidden></p>
+          </div>
+          <div class="panel" id="info">
+            <h3><iconify-icon class="fx-h" icon="fluent-emoji-flat:round-pushpin" aria-hidden="true"></iconify-icon><span id="infoTitle">Seleccione una provincia</span></h3>
+            <div id="infoBody" class="note">Toque el mapa o elija una provincia.</div>
+            <div class="prov-chips" id="provChips"></div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- MÉTODO -->
+  <section class="sec band" id="metodo">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="eyebrow">Cómo se construyó</p>
+        <h2>Del dato crudo al sistema</h2>
+        <p class="lead">El cuaderno del proyecto recorre once etapas, desde el NetCDF del SENAMHI hasta el archivo que alimenta esta web.</p>
+      </div>
+      <ol class="steps" id="etapas"></ol>
+
+      <div class="two">
+        <div class="panel">
+          <h3><iconify-icon class="fx-h" icon="fluent-emoji-flat:input-numbers" aria-hidden="true"></iconify-icon>Variables de entrada</h3>
+          <div class="tablewrap"><table class="kv">
+            <thead><tr><th>Variable</th><th>Significado</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">q, log_q</td><td>Caudal del mes actual y su logaritmo</td></tr>
+              <tr><td class="mono">q_lag1, 2, 3</td><td>Caudal de 1, 2 y 3 meses atrás</td></tr>
+              <tr><td class="mono">q_lag12</td><td>Caudal del mismo mes del año pasado</td></tr>
+              <tr><td class="mono">pr</td><td>Lluvia del mes actual</td></tr>
+              <tr><td class="mono">pr_acum1, 3, 6</td><td>Lluvia acumulada de 1, 3 y 6 meses</td></tr>
+              <tr><td class="mono">mes_sig</td><td>Mes que se predice (1–12)</td></tr>
+            </tbody>
+          </table></div>
+          <p class="note">El modelo aprende <span class="mono">log(1 + caudal)</span> para que los ríos grandes no dominen el aprendizaje, y luego se devuelve a m³/s.</p>
+        </div>
+        <div class="panel">
+          <h3><iconify-icon class="fx-h" icon="fluent-emoji-flat:deciduous-tree" aria-hidden="true"></iconify-icon>Modelos comparados</h3>
+          <div class="tablewrap"><table class="kv">
+            <thead><tr><th>Modelo</th><th>Cómo predice</th></tr></thead>
+            <tbody>
+              <tr><td>Persistencia</td><td>El mes siguiente será igual al actual</td></tr>
+              <tr><td>Mediana mensual</td><td>Mediana histórica de ese mes en esa subcuenca</td></tr>
+              <tr><td>Random Forest</td><td>Promedia 300 árboles, mínimo 3 observaciones por hoja</td></tr>
+              <tr><td><b>XGBoost</b></td><td>500 árboles en secuencia, profundidad 5, tasa 0,05</td></tr>
+            </tbody>
+          </table></div>
+          <p class="note">Entrenamiento 1982–2015, prueba 2016–2020, con validación cruzada temporal en tres pliegues.</p>
+        </div>
+      </div>
+
+      <div class="two">
+        <div class="panel">
+          <h3><iconify-icon class="fx-h" icon="fluent-emoji-flat:bullseye" aria-hidden="true"></iconify-icon>Índice de riesgo</h3>
+          <p class="formula mono">R = H × E × A</p>
+          <table class="kv compact"><tbody>
+            <tr><td>H · Peligro</td><td>0,5 frecuencia + 0,3 severidad + 0,2 duración máxima (percentiles)</td></tr>
+            <tr><td>E · Exposición</td><td>Percentil del área dentro de Ayacucho</td></tr>
+            <tr><td>A · Alerta</td><td>Rojo 1,5 · Naranja 1,25 · Amarillo 1,1 · Verde 1,0</td></tr>
+          </tbody></table>
+          <div class="legend">
+            <span><i class="dot t-crit"></i>&lt; 0,8 · P20</span><span><i class="dot t-warn"></i>&lt; P20</span>
+            <span><i class="dot t-watch"></i>&lt; 1,2 · P20</span><span><i class="dot t-ok"></i>≥ 1,2 · P20</span>
+          </div>
+        </div>
+        <div class="panel">
+          <h3><iconify-icon class="fx-h" icon="fluent-emoji-flat:sheaf-of-rice" aria-hidden="true"></iconify-icon>Catálogo de intervenciones <span class="badge t-sim">SUPUESTO</span></h3>
+          <div class="tablewrap"><table class="kv">
+            <thead><tr><th>Intervención</th><th class="num">Costo (S/ M)</th><th class="num">Reducción</th></tr></thead>
+            <tbody>
+              <tr><td>Siembra y cosecha de agua (qochas)</td><td class="num">1,5</td><td class="num">35 %</td></tr>
+              <tr><td>Riego tecnificado</td><td class="num">2,5</td><td class="num">30 %</td></tr>
+              <tr><td>Bofedales y zanjas de infiltración</td><td class="num">0,8</td><td class="num">20 %</td></tr>
+              <tr><td>Plan de contingencia (turnos, cisternas)</td><td class="num">0,3</td><td class="num">10 %</td></tr>
+            </tbody>
+          </table></div>
+          <p class="note">Presupuesto de referencia S/ 40 millones, máximo dos intervenciones por subcuenca y al menos una en cada subcuenca en rojo.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LÍMITES -->
+  <section class="sec" id="limites">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="eyebrow">Lo que no afirmamos</p>
+        <h2>Límites del sistema</h2>
+      </div>
+      <ul class="limits">
+        <li><iconify-icon class="fx-l" icon="fluent-emoji-flat:satellite" aria-hidden="true"></iconify-icon><b>El caudal de referencia es simulado.</b> PISCO_HyM_GR2M estima el caudal con un modelo hidrológico; no es una medición de estación en cada río.</li>
+        <li><iconify-icon class="fx-l" icon="fluent-emoji-flat:spiral-calendar" aria-hidden="true"></iconify-icon><b>El horizonte es de un mes.</b> El modelo no pronostica la temporada completa ni reemplaza los avisos oficiales.</li>
+        <li><iconify-icon class="fx-l" icon="fluent-emoji-flat:abacus" aria-hidden="true"></iconify-icon><b>Costos y reducciones son supuestos editables.</b> El plan de intervenciones ilustra el método; no es un presupuesto aprobado.</li>
+        <li><iconify-icon class="fx-l" icon="fluent-emoji-flat:hourglass-not-done" aria-hidden="true"></iconify-icon><b>La serie termina en marzo de 2020.</b> Para usarlo hoy hay que alimentarlo con datos recientes de la subcuenca.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer" id="equipo">
+  <div class="wrap foot-grid">
+    <div>
+      <a class="logo" href="#inicio"><img src="/logo.svg" alt="" width="30" height="30"><span><b>SEQUÍA</b><i>AYACUCHO</i></span></a>
+      <p>Sistema predictivo y prescriptivo de sequías hidrológicas en Ayacucho.</p>
+    </div>
+    <div>
+      <h4><iconify-icon class="fx-s" icon="fluent-emoji-flat:graduation-cap" aria-hidden="true"></iconify-icon>Equipo</h4>
+      <p>Valdivia Calle, Roy Yeferson<br>Quispe Mendoza, Juan Carlos</p>
+      <p class="muted">Docente: Ing. Celia Edith Martinez Cordova<br>Taller de Ingeniería de Sistemas</p>
+    </div>
+    <div>
+      <h4><iconify-icon class="fx-s" icon="fluent-emoji-flat:classical-building" aria-hidden="true"></iconify-icon>Institución</h4>
+      <p>Universidad Nacional de San Cristóbal de Huamanga<br>Escuela Profesional de Ingeniería de Sistemas</p>
+    </div>
+    <div>
+      <h4><iconify-icon class="fx-s" icon="fluent-emoji-flat:books" aria-hidden="true"></iconify-icon>Fuentes</h4>
+      <p><a href="https://doi.org/10.6084/m9.figshare.14382758" target="_blank" rel="noopener">PISCO_HyM_GR2M v1.1, SENAMHI ↗</a><br>
+      <a href="https://github.com/juaneladio/peru-geojson" target="_blank" rel="noopener">Límites provinciales (INEI) ↗</a></p>
+    </div>
+  </div>
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
