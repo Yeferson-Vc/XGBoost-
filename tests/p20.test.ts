@@ -34,4 +34,14 @@ describe('reglas P20', () => {
     expect(modelo.features).not.toContain('p20');
     expect(modelo.features).not.toContain('comid');
   });
+
+  test('el catálogo versionado coincide con la auditoría auténtica', () => {
+    const datos = JSON.parse(readFileSync(new URL('../datasets/umbrales_p20_1981_2015.json', import.meta.url), 'utf8'));
+    const filas = validarUmbrales(datos);
+    expect(filas).toHaveLength(1548);
+    expect(new Set(filas.map((f) => f.comid)).size).toBe(129);
+    expect(filas.filter((f) => f.p20 > 0)).toHaveLength(1536);
+    expect(filas.filter((f) => f.p20 === 0)).toHaveLength(12);
+    expect(filas.find((f) => f.comid === 3060 && f.mes === 8)?.p20).toBe(3.8800000667572023);
+  });
 });

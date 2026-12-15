@@ -3,7 +3,7 @@ import { Database } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { UmbralP20Entrada } from './p20';
+import { FUENTE_P20, validarUmbrales, type UmbralP20Entrada } from './p20';
 
 const dir = new URL('../data/', import.meta.url);
 const dbPath = process.env.APP_DB_PATH ? resolve(process.env.APP_DB_PATH) : fileURLToPath(new URL('app.db', dir));
@@ -56,6 +56,27 @@ for (const [nombre, tipo] of Object.entries(migraciones)) {
 // Default account admin / admin (only when there are no users yet)
 if (!(db.query('SELECT COUNT(*) AS n FROM usuarios').get() as { n: number }).n) {
   db.query('INSERT INTO usuarios (usuario, clave, creado) VALUES (?, ?, ?)').run('admin', await Bun.password.hash('admin'), Date.now());
+}
+
+// A fresh installation seeds the authentic, versioned catalog. Existing catalogs are never overwritten at startup.
+if (process.env.AUTO_IMPORT_P20 !== '0' && !(db.query('SELECT COUNT(*) AS n FROM umbrales_p20').get() as { n: number }).n) {
+  const nombre = 'umbrales_p20_1981_2015.json';
+  const archivo = Bun.file(new URL(`../datasets/${nombre}`, import.meta.url));
+  if (!(await archivo.exists())) throw new Error(`Falta el catálogo P20 incluido: datasets/${nombre}`);
+  const contenido = await archivo.text();
+  const filas = validarUmbrales(JSON.parse(contenido));
+  const comids = new Set(filas.map((f) => f.comid));
+  const positivos = filas.filter((f) => f.p20 > 0).length;
+  const ceros = filas.filter((f) => f.p20 === 0).length;
+  const referencia = filas.find((f) => f.comid === 3060 && f.mes === 8)?.p20;
+  if (filas.length !== 1548 || comids.size !== 129 || filas.some((f) => f.numero_observaciones !== 35)
+      || positivos !== 1536 || ceros !== 12 || referencia !== 3.8800000667572023) {
+    throw new Error('El catálogo P20 incluido no coincide con la auditoría histórica esperada');
+  }
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(contenido));
+  const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const admin = db.query('SELECT id FROM usuarios ORDER BY id LIMIT 1').get() as { id: number };
+  importarUmbrales(filas, { archivo: nombre, hash, fuente: FUENTE_P20, usuarioId: admin.id });
 }
 
 const SESION_MS = 8 * 60 * 60 * 1000;

@@ -2,7 +2,8 @@
 
 ## Responsabilidades
 
-- **Google Colab:** calcula el catálogo histórico auténtico a partir del NetCDF.
+- **`datasets/Q.csv`:** fuente versionada de los caudales históricos auténticos.
+- **`tools/generate_p20.py`:** calcula y audita el catálogo sin depender de Colab ni de librerías externas.
 - **SQLite:** conserva el catálogo y la trazabilidad de cada importación y predicción.
 - **API:** selecciona el P20 por `(comid, mes_sig)`. En modo normal no utiliza un P20 enviado por el navegador.
 - **Portal:** permite escoger COMID y mes, consulta el umbral y muestra periodo, observaciones y procedencia.
@@ -40,19 +41,10 @@ El portal ejecuta **XGBoost de 500 árboles** y conserva sus 11 variables origin
 
 El importador acepta JSON como lista de registros o CSV con los seis encabezados obligatorios. El límite es 20 MB y se validan tipos, periodos, duplicados, P20 no negativo y número de observaciones positivo antes de iniciar la transacción.
 
-## Generación e importación
+## Generación e inicialización
 
-Ejecute el cuaderno completo en Colab. La etapa 4 crea en `TF_Ayacucho/resultados/`:
+`python tools/generate_p20.py` lee `datasets/Q.csv`, aplica el percentil lineal y genera en `datasets/` los archivos CSV, JSON y la auditoría. El script valida todas las cifras históricas conocidas y termina con error ante cualquier diferencia.
 
-- `umbrales_p20_1981_2015.csv`
-- `umbrales_p20_1981_2015.json`
-- `diagnostico_umbrales_p20_1981_2015.csv`
-- `anomalias_umbrales_p20_1981_2015.csv`
+En el primer `bun run start`, `server/db.ts` crea SQLite y carga automáticamente el JSON versionado. Antes de escribir exige 1548 registros, 129 COMID, 35 observaciones por combinación, 1536 umbrales positivos, 12 umbrales cero y el valor de control del COMID 3060/agosto. Los arranques posteriores no sobrescriben el catálogo existente.
 
-Revise primero el diagnóstico. Luego, con el servidor iniciado:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File tools/import_p20.ps1 -Archivo .\umbrales_p20_1981_2015.json
-```
-
-El script solicita la contraseña sin guardarla y usa una sesión autenticada. Una carga parcial se identifica como parcial; solo 1548 registros, 129 subcuencas y 35 observaciones por combinación se presentan como catálogo completo.
+El endpoint y `tools/import_p20.ps1` se conservan para una reimportación administrativa explícita, pero no son necesarios para instalar o presentar el sistema.

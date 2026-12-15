@@ -1,6 +1,6 @@
 export const PERIODO_P20_INICIO = '1981-01-01';
 export const PERIODO_P20_FIN = '2015-12-31';
-export const FUENTE_P20 = 'colab:p20_historico_1981_2015';
+export const FUENTE_P20 = 'datasets:Q.csv:p20_historico_1981_2015';
 
 export type Semaforo = 'rojo' | 'naranja' | 'amarillo' | 'verde';
 

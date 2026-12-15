@@ -23,5 +23,7 @@ Todas las pruebas usan directorios temporales. No leen ni modifican `data/app.db
 - Simulación con P20 cero.
 - Trazabilidad de usuario y COMID.
 - Persistencia del catálogo y del historial después de reiniciar el servidor.
+- Autocarga de los 1548 umbrales auténticos en una base temporal vacía.
+- Validación del catálogo versionado: 129 COMID, 1536 P20 positivos, 12 P20 cero y control COMID 3060/agosto.
 
 Los resultados de una ejecución concreta se documentan en el resumen de entrega; este archivo describe la suite reproducible.

@@ -1,0 +1,20 @@
+{
+  "archivo_fuente": "datasets/Q.csv",
+  "sha256_q_csv": "ada8d6a9b865754b54eebe63ace08bc987eb86ace62ae620500dab97ba0ea603",
+  "subcuencas": 129,
+  "meses_historicos": 471,
+  "registros_subcuenca_mes": 60759,
+  "periodo_historico_inicio": "1981-01-01",
+  "periodo_historico_fin": "2020-03-01",
+  "faltantes": 0,
+  "caudales_negativos": 0,
+  "caudales_cero_periodo_completo": 471,
+  "periodo_p20_inicio": "1981-01-01",
+  "periodo_p20_fin": "2015-12-31",
+  "umbrales": 1548,
+  "observaciones_min": 35,
+  "observaciones_max": 35,
+  "umbrales_positivos": 1536,
+  "umbrales_cero": 12,
+  "p20_comid_3060_agosto": 3.8800000667572023
+}

@@ -39,26 +39,23 @@ afterAll(async () => {
   }
 });
 
-test('flujo autorizado: importar, consultar, predecir y persistir tras reinicio', async () => {
-  const registros = [{ comid: 99001, mes: 8, p20: 3.4, numero_observaciones: 35, periodo_inicio: '1981-08-01', periodo_fin: '2015-08-01' }];
-  for (let i = 0; i < 2; i++) {
-    const imp = await api('/api/admin/umbrales/importar', { method: 'POST', body: JSON.stringify({ archivo: 'test.json', registros }) });
-    expect(imp.ok).toBeTrue();
-  }
+test('instalación limpia: autocarga, consulta, predicción y persistencia tras reinicio', async () => {
   const estado = await (await api('/api/admin/umbrales/estado')).json();
-  expect(estado.registros).toBe(1);
-  const umbral = await (await api('/api/umbrales/99001/8')).json();
-  expect(umbral.p20).toBe(3.4);
+  expect(estado.registros).toBe(1548);
+  expect(estado.subcuencas).toBe(129);
+  expect(estado.completo).toBeTrue();
+  const umbral = await (await api('/api/umbrales/3060/8')).json();
+  expect(umbral.p20).toBe(3.8800000667572023);
 
   const entradas = { q: 4.2, q_lag1: 5.8, q_lag2: 8.1, q_lag3: 14.5, q_lag12: 4.6,
-    pr: 6, pr_acum3: 28, pr_acum6: 310, mes_sig: 8, comid: 99001, tipo_prediccion: 'normal', p20: 999 };
+    pr: 6, pr_acum3: 28, pr_acum6: 310, mes_sig: 8, comid: 3060, tipo_prediccion: 'normal', p20: 999 };
   const normal = await api('/api/predecir', { method: 'POST', body: JSON.stringify(entradas) });
   expect(normal.ok).toBeTrue();
   const resultado = await normal.json();
-  expect(resultado.p20).toBe(3.4); // el P20 enviado por el cliente fue ignorado
+  expect(resultado.p20).toBe(3.8800000667572023); // el P20 enviado por el cliente fue ignorado
   expect(resultado.modelo).toContain('XGBoost');
 
-  const falta = await api('/api/predecir', { method: 'POST', body: JSON.stringify({ ...entradas, comid: 99002 }) });
+  const falta = await api('/api/predecir', { method: 'POST', body: JSON.stringify({ ...entradas, comid: 999999 }) });
   expect(falta.status).toBe(422);
   const cero = await api('/api/predecir', { method: 'POST', body: JSON.stringify({ ...entradas, comid: '', tipo_prediccion: 'simulacion', p20: 0 }) });
   const rcero = await cero.json();
@@ -68,11 +65,11 @@ test('flujo autorizado: importar, consultar, predecir y persistir tras reinicio'
   const hist = await (await api('/api/admin/predicciones?limite=50')).json();
   expect(hist).toHaveLength(2);
   expect(hist[0].usuario_responsable).toBe('admin');
-  expect(hist[1].comid).toBe(99001);
+  expect(hist[1].comid).toBe(3060);
 
   proc.kill(); await proc.exited; await iniciar();
   const despues = await (await api('/api/admin/umbrales/estado')).json();
-  expect(despues.registros).toBe(1);
+  expect(despues.registros).toBe(1548);
   const hist2 = await (await api('/api/admin/predicciones?limite=50')).json();
   expect(hist2).toHaveLength(2);
 });

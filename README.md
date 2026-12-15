@@ -5,11 +5,16 @@ Landing informativa + mapa de Ayacucho + portal con login (SQLite) donde se hace
 ## Ejecutar (Bun)
 
 ```bash
+git clone https://github.com/Yeferson-Vc/XGBoost-.git
+cd XGBoost-
+bun install
 bun run start        # http://localhost:3000
 ```
 
 No necesita Python en tiempo de ejecución: el `.pkl` se convirtió a `server/model.json`
 y Bun recorre los 500 árboles directamente (mismo resultado que XGBoost, diferencia < 1e-5 en log).
+En el primer arranque se crea `data/app.db` y se cargan automáticamente los 1548 umbrales auténticos
+incluidos en `datasets/umbrales_p20_1981_2015.json`.
 
 ## Portal (predicciones y panel)
 
@@ -31,7 +36,9 @@ y Bun recorre los 500 árboles directamente (mismo resultado que XGBoost, difere
 | `server/p20.ts` | Validación de catálogos y reglas de clasificación P20 |
 | `server/model.json` | Modelo exportado desde `xgboost.pkl` |
 | `public/` | Landing (`index.html`), panel (`admin.html`), mapa Leaflet, `ayacucho.geojson` |
-| `tools/` | `export_model.py` + `ubj.py` (convierten el pkl a json) |
+| `datasets/` | Q, precipitación, metadatos COMID, catálogo P20 y auditoría auténticos |
+| `tools/generate_p20.py` | Regenera y audita el catálogo P20 desde `datasets/Q.csv` |
+| `tools/export_model.py` | Convierte `xgboost.pkl` a `server/model.json` |
 
 ## Si se reentrena el modelo
 
@@ -53,7 +60,23 @@ En la sección Mapa, cargue el `sistema_web.json` que genera el cuaderno (etapa 
 
 ## Catálogo P20 histórico
 
-El cuaderno exporta `umbrales_p20_1981_2015.csv` y `.json` en `TF_Ayacucho/resultados/`. También produce diagnóstico y anomalías. No se incluyen valores ficticios en el proyecto: hasta importar esos datos auténticos, el portal muestra el catálogo como no cargado.
+El repositorio incluye los archivos históricos auténticos y el catálogo derivado:
+
+- `datasets/Q.csv`: caudal mensual de 129 subcuencas, enero de 1981 a marzo de 2020.
+- `datasets/PR.csv`: precipitación mensual del mismo periodo y COMID.
+- `datasets/comid_cuenca.csv`: metadatos de las subcuencas.
+- `datasets/umbrales_p20_1981_2015.csv` y `.json`: 1548 umbrales calculados exclusivamente con 1981–2015.
+- `datasets/auditoria_p20_1981_2015.json`: cifras y SHA-256 de la fuente.
+
+La carga inicial es automática e idempotente. Si la base ya contiene umbrales, el arranque no los sobrescribe.
+Para regenerar y verificar los archivos derivados, sin Google Colab ni dependencias adicionales:
+
+```bash
+python tools/generate_p20.py
+```
+
+El script falla si no obtiene exactamente 129 subcuencas, 1548 umbrales, 35 observaciones por umbral,
+1536 P20 positivos, 12 iguales a cero y el valor de control del COMID 3060 para agosto.
 
 Consulte [docs/arquitectura-p20.md](docs/arquitectura-p20.md) para generación, importación, reglas y trazabilidad, y [docs/pruebas.md](docs/pruebas.md) para la suite técnica.
 

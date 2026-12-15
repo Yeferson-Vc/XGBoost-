@@ -20,6 +20,7 @@ test('migra, conserva 11 predicciones e importa de forma idempotente y persisten
   legacy.close();
 
   process.env.APP_DB_PATH = ruta;
+  process.env.AUTO_IMPORT_P20 = '0';
   const modulo = await import(`../server/db.ts?isolated=${Date.now()}`);
   expect((modulo.db.query('SELECT COUNT(*) AS n FROM predicciones').get() as { n: number }).n).toBe(11);
   const anterior = modulo.db.query('SELECT comid, tipo_prediccion FROM predicciones LIMIT 1').get() as Record<string, unknown>;
@@ -42,5 +43,6 @@ test('migra, conserva 11 predicciones e importa de forma idempotente y persisten
   expect((reabierta.query('SELECT COUNT(*) AS n FROM umbrales_p20').get() as { n: number }).n).toBe(2);
   reabierta.close();
   delete process.env.APP_DB_PATH;
+  delete process.env.AUTO_IMPORT_P20;
   rmSync(dir, { recursive: true, force: true });
 });
