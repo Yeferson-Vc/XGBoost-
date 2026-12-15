@@ -1,22 +1,18 @@
 // Bun server: serves the landing (public/), the predictive API (XGBoost from xgboost.pkl) and the admin dashboard (SQLite).
 import { FEATURES, N_TREES, predictQ, type Inputs } from './model';
-import { borrar, borrarTodo, cambiarClave, guardarPrediccion, listar, login, logout, resumen, sesion } from './db';
+import { basename } from 'node:path';
+import { borrar, borrarTodo, cambiarClave, estadoUmbrales, guardarPrediccion, importarUmbrales,
+  listar, listarSubcuencas, login, logout, obtenerUmbral, resumen, sesion } from './db';
+import { clasificarP20, FUENTE_P20, leerCatalogo, validarUmbrales } from './p20';
 
 const PUBLIC = new URL('../public/', import.meta.url);
 const PORT = Number(process.env.PORT ?? 3000);
 
 const REQUIRED = ['q', 'q_lag1', 'q_lag2', 'q_lag3', 'q_lag12', 'pr', 'pr_acum3', 'pr_acum6', 'mes_sig'] as const;
-type Semaforo = 'rojo' | 'naranja' | 'amarillo' | 'verde';
+const MODELO_PORTAL = 'XGBoost portal · 500 árboles';
 
-// Same cut points as the notebook (Etapa 9): pred / P20
-function semaforo(razon: number): Semaforo {
-  if (razon < 0.8) return 'rojo';
-  if (razon < 1.0) return 'naranja';
-  if (razon < 1.2) return 'amarillo';
-  return 'verde';
-}
-
-function validar(body: Record<string, unknown>): { ok: true; inputs: Inputs; p20: number | null } | { ok: false; error: string } {
+interface SolicitudValida { inputs: Inputs; comid: number | null; anioReferencia: number | null; tipo: 'normal' | 'simulacion'; p20Manual: number | null }
+function validar(body: Record<string, unknown>): { ok: true; valor: SolicitudValida } | { ok: false; error: string } {
   const out: Record<string, number> = {};
   for (const k of REQUIRED) {
     const v = Number(body[k]);
@@ -25,9 +21,21 @@ function validar(body: Record<string, unknown>): { ok: true; inputs: Inputs; p20
     out[k] = v;
   }
   if (!Number.isInteger(out.mes_sig) || out.mes_sig < 1 || out.mes_sig > 12) return { ok: false, error: 'mes_sig debe ser 1–12' };
+  const tipo = body.tipo_prediccion === 'simulacion' ? 'simulacion' : 'normal';
+  const comidRaw = body.comid === '' || body.comid == null ? null : Number(body.comid);
+  if (comidRaw !== null && (!Number.isSafeInteger(comidRaw) || comidRaw <= 0)) return { ok: false, error: 'COMID no válido' };
+  if (tipo === 'normal' && comidRaw === null) return { ok: false, error: 'Seleccione una subcuenca para recuperar su P20' };
+  const anioRaw = body.anio_referencia === '' || body.anio_referencia == null ? null : Number(body.anio_referencia);
+  if (anioRaw !== null && (!Number.isInteger(anioRaw) || anioRaw < 1981 || anioRaw > 2100)) return { ok: false, error: 'Año de referencia no válido' };
   const p20 = body.p20 === '' || body.p20 == null ? null : Number(body.p20);
-  if (p20 !== null && (!Number.isFinite(p20) || p20 <= 0)) return { ok: false, error: 'El umbral P20 debe ser mayor que 0' };
-  return { ok: true, inputs: { ...(out as unknown as Inputs), pr_acum1: out.pr }, p20 };
+  if (tipo === 'simulacion' && p20 !== null && (!Number.isFinite(p20) || p20 < 0)) return { ok: false, error: 'El P20 experimental debe ser cero o mayor' };
+  return { ok: true, valor: { inputs: { ...(out as unknown as Inputs), pr_acum1: out.pr }, comid: comidRaw,
+    anioReferencia: anioRaw, tipo, p20Manual: tipo === 'simulacion' ? p20 : null } };
+}
+
+async function sha256(texto: string) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto));
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 const json = (data: unknown, status = 200, headers?: HeadersInit) => Response.json(data, { status, headers });
@@ -59,22 +67,41 @@ function start(port: number, intentos = 10): ReturnType<typeof Bun.serve> {
 const serve = (port: number) => Bun.serve({
   port,
   routes: {
-    '/api/modelo': () => json({ tipo: 'XGBoost (regresión)', arboles: N_TREES, variables: FEATURES, objetivo: 'log(1 + caudal del mes siguiente)' }),
+    '/api/modelo': () => json({ tipo: 'XGBoost (regresión)', nombre: MODELO_PORTAL, arboles: N_TREES, variables: FEATURES, objetivo: 'log(1 + caudal del mes siguiente)' }),
+    '/api/umbrales/subcuencas': admin(() => json({ subcuencas: listarSubcuencas(), estado: estadoUmbrales() })),
+    '/api/umbrales/:comid/:mes': admin((req) => {
+      const comid = Number(req.params.comid), mes = Number(req.params.mes);
+      if (!Number.isSafeInteger(comid) || comid <= 0 || !Number.isInteger(mes) || mes < 1 || mes > 12) return json({ error: 'COMID o mes no válido' }, 400);
+      const umbral = obtenerUmbral(comid, mes);
+      return umbral ? json(umbral) : json({ error: 'No existe P20 para la subcuenca y mes indicados' }, 404);
+    }),
     '/api/predecir': {
-      POST: admin(async (req) => {
+      POST: admin(async (req, u) => {
         let body: Record<string, unknown>;
         try { body = await req.json(); } catch { return json({ error: 'JSON inválido' }, 400); }
         const v = validar(body);
         if (!v.ok) return json({ error: v.error }, 400);
-        const q_pred = predictQ(v.inputs);
-        const razon = v.p20 ? q_pred / v.p20 : null;
+        const { inputs, comid, anioReferencia, tipo, p20Manual } = v.valor;
+        const catalogo = tipo === 'normal' ? obtenerUmbral(comid!, inputs.mes_sig) as Record<string, unknown> | null : null;
+        if (tipo === 'normal' && !catalogo) return json({ error: 'No existe un P20 histórico para ese COMID y mes. No se generó la predicción.' }, 422);
+        const p20 = tipo === 'normal' ? Number(catalogo!.p20) : p20Manual;
+        const procedencia = tipo === 'normal' ? String(catalogo!.fuente) : (p20 === null ? null : 'manual:simulacion');
+        const q_pred = predictQ(inputs);
+        const clasificacion = p20 === null ? null : clasificarP20(q_pred, p20);
         const out = {
           q_pred: Number(q_pred.toFixed(3)),
-          cambio_pct: v.inputs.q > 0 ? Number((100 * (q_pred / v.inputs.q - 1)).toFixed(1)) : null,
-          razon: razon === null ? null : Number(razon.toFixed(3)),
-          semaforo: razon === null ? null : semaforo(razon),
+          cambio_pct: inputs.q > 0 ? Number((100 * (q_pred / inputs.q - 1)).toFixed(1)) : null,
+          p20, razon: clasificacion?.razon == null ? null : Number(clasificacion.razon.toFixed(3)),
+          semaforo: clasificacion?.semaforo ?? null,
+          estado_umbral: p20 === null ? 'sin_referencia' : clasificacion!.estado,
+          procedencia_umbral: procedencia,
+          modelo: MODELO_PORTAL,
+          periodo_umbral: catalogo ? { inicio: catalogo.periodo_inicio, fin: catalogo.periodo_fin, observaciones: catalogo.numero_observaciones } : null,
         };
-        guardarPrediccion({ ...v.inputs, p20: v.p20, q_pred: out.q_pred, razon: out.razon, semaforo: out.semaforo });
+        guardarPrediccion({ ...inputs, p20, q_pred: out.q_pred, razon: out.razon, semaforo: out.semaforo,
+          comid, mes_referencia: inputs.mes_sig === 1 ? 12 : inputs.mes_sig - 1, anio_referencia: anioReferencia,
+          modelo: MODELO_PORTAL, procedencia_umbral: procedencia, tipo_prediccion: tipo,
+          usuario_id: u.id, usuario_responsable: u.usuario });
         return json(out);
       }),
     },
@@ -97,6 +124,27 @@ const serve = (port: number) => Bun.serve({
     },
     '/api/auth/yo': admin((_req, u) => json({ usuario: u.usuario })),
     '/api/admin/resumen': admin(() => json(resumen())),
+    '/api/admin/umbrales/estado': admin(() => json(estadoUmbrales())),
+    '/api/admin/umbrales/importar': {
+      POST: admin(async (req, u) => {
+        const b = await leer(req);
+        if (!b) return json({ error: 'JSON inválido' }, 400);
+        const archivo = basename(String(b.archivo ?? 'umbrales_p20_1981_2015.json'));
+        let filas, contenido: string;
+        try {
+          if (Array.isArray(b.registros)) {
+            filas = validarUmbrales(b.registros); contenido = JSON.stringify(b.registros);
+          } else {
+            contenido = String(b.contenido ?? '');
+            if (contenido.length > 20_000_000) return json({ error: 'El catálogo supera el límite de 20 MB' }, 413);
+            const formato = b.formato === 'csv' || archivo.toLowerCase().endsWith('.csv') ? 'csv' : 'json';
+            filas = leerCatalogo(contenido, formato);
+          }
+          const resultado = importarUmbrales(filas, { archivo, hash: await sha256(contenido), fuente: FUENTE_P20, usuarioId: u.id });
+          return json({ ok: true, ...resultado, estado: estadoUmbrales() });
+        } catch (e) { return json({ error: e instanceof Error ? e.message : 'No se pudo importar el catálogo' }, 400); }
+      }),
+    },
     '/api/admin/predicciones': {
       GET: admin((req) => {
         const q = new URL(req.url).searchParams;
