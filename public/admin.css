@@ -65,6 +65,9 @@ fieldset{border:0;padding:0;margin:6px 0 0}
 legend{display:flex;align-items:center;gap:8px;font:500 14px var(--f-body);margin-bottom:10px}
 legend i{color:var(--accent)}
 .fields{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.field input[readonly]{background:var(--surface-2);color:var(--muted);cursor:not-allowed}
+.mode-note{margin:10px 0 0;padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--surface-2);color:var(--muted);font-size:13px}
+.mode-note.sim{border-color:color-mix(in srgb,var(--sim) 40%,transparent);background:color-mix(in srgb,var(--sim) 8%,transparent)}
 
 /* Login */
 .auth-page{min-height:100dvh;display:flex;flex-direction:column;padding:16px;background:

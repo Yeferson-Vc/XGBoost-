@@ -102,6 +102,23 @@
               </div>
             </fieldset>
             <fieldset>
+              <legend><iconify-icon class="fx-m" icon="fluent-emoji-flat:round-pushpin" aria-hidden="true"></iconify-icon>Subcuenca y modo</legend>
+              <div class="fields">
+                <label class="field">Tipo de predicción
+                  <select name="tipo_prediccion" id="tipoPred">
+                    <option value="normal">Normal · P20 histórico</option>
+                    <option value="simulacion">Simulación experimental</option>
+                  </select>
+                </label>
+                <label class="field">COMID <small id="comidAyuda">Seleccione una subcuenca importada</small>
+                  <input name="comid" id="comid" type="number" min="1" step="1" list="listaComid" inputmode="numeric" required>
+                  <datalist id="listaComid"></datalist>
+                </label>
+                <label class="field">Año de referencia <small>opcional</small><input name="anio_referencia" type="number" min="1981" max="2100" step="1" inputmode="numeric"></label>
+              </div>
+              <p class="mode-note" id="modoNota"><span class="badge t-derived">NORMAL</span> El servidor selecciona el P20; el valor del navegador no se utiliza.</p>
+            </fieldset>
+            <fieldset>
               <legend><iconify-icon class="fx-m" icon="fluent-emoji-flat:calendar" aria-hidden="true"></iconify-icon>Mes a predecir y umbral</legend>
               <div class="fields">
                 <label class="field">Mes predicho
@@ -112,8 +129,9 @@
                     <option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option>
                   </select>
                 </label>
-                <label class="field">Umbral P20 <small>opcional</small><input name="p20" type="number" step="any" min="0" inputmode="decimal"></label>
+                <label class="field">Umbral P20 <small id="p20Tipo">histórico · solo lectura</small><input name="p20" id="p20" type="number" step="any" min="0" inputmode="decimal" readonly></label>
               </div>
+              <p class="inline-msg" id="p20Meta" role="status">El catálogo histórico todavía no ha sido consultado.</p>
             </fieldset>
             <p class="inline-msg t-crit" id="predErr" role="alert" hidden></p>
             <div class="row-btns">
@@ -184,7 +202,7 @@
             <span class="meta" id="count"></span>
           </div>
           <div class="tablewrap"><table class="kv">
-            <thead><tr><th>Fecha</th><th>Mes</th><th class="num">Q actual</th><th class="num hide-s">Lluvia</th><th class="num hide-s">P20</th><th class="num">Q estimado</th><th>Semáforo</th><th></th></tr></thead>
+            <thead><tr><th>Fecha</th><th>COMID</th><th>Tipo</th><th>Mes</th><th class="num">Q actual</th><th class="num hide-s">P20</th><th class="num">Q estimado</th><th>Semáforo</th><th></th></tr></thead>
             <tbody id="tHist"></tbody>
           </table></div>
           <div class="empty-state" id="histEmpty" hidden><span class="ic ic-gray big-ic"><iconify-icon class="fx" icon="fluent-emoji-flat:inbox-tray" aria-hidden="true"></iconify-icon></span><p>Aún no hay predicciones. <a href="#predecir">Haga la primera</a>.</p></div>
@@ -205,6 +223,11 @@
           <div class="dcard">
             <div class="dcard-h"><h2>Modelo</h2><span class="ic ic-blue"><iconify-icon class="fx" icon="fluent-emoji-flat:deciduous-tree" aria-hidden="true"></iconify-icon></span></div>
             <table class="kv compact"><tbody id="tModelo"></tbody></table>
+          </div>
+          <div class="dcard">
+            <div class="dcard-h"><h2>Catálogo P20</h2><span class="ic ic-green"><iconify-icon class="fx" icon="fluent-emoji-flat:card-index-dividers" aria-hidden="true"></iconify-icon></span></div>
+            <p class="dcard-lead">Los datos solo se muestran como disponibles después de una importación histórica validada.</p>
+            <table class="kv compact"><tbody id="tUmbrales"></tbody></table>
           </div>
         </div>
       </section>

@@ -60,7 +60,7 @@ function render() {
   });
   $('#crumb').textContent = TITLES[v];
   cerrarMenu();
-  ({ predecir: async () => {}, resumen: cargarResumen, historial: cargarHistorial, ajustes: cargarAjustes })[v]().catch(() => {});
+  ({ predecir: prepararPrediccion, resumen: cargarResumen, historial: cargarHistorial, ajustes: cargarAjustes })[v]().catch(() => {});
 }
 addEventListener('hashchange', render);
 const cerrarMenu = () => { $('#side').classList.remove('open'); $('#scrim').classList.remove('open'); };
@@ -83,13 +83,67 @@ const EJEMPLOS = {
 };
 const form = $('#predForm');
 let usandoEjemplo = false;
+let subcuencas = [];
 const marcarEjemplo = (b) => document.querySelectorAll('[data-ej]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
 document.querySelectorAll('[data-ej]').forEach((b) => b.addEventListener('click', () => {
+  form.elements.tipo_prediccion.value = 'simulacion'; configurarModo();
+  form.elements.comid.value = '';
   Object.entries(EJEMPLOS[b.dataset.ej]).forEach(([k, v]) => form.elements[k].value = v);
   marcarEjemplo(b); usandoEjemplo = true; form.requestSubmit();
 }));
 form.addEventListener('input', () => { usandoEjemplo = false; marcarEjemplo(null); });
-form.addEventListener('reset', () => { $('#resBody').hidden = true; $('#resEmpty').hidden = false; $('#predErr').hidden = true; usandoEjemplo = false; marcarEjemplo(null); });
+form.addEventListener('reset', () => { $('#resBody').hidden = true; $('#resEmpty').hidden = false; $('#predErr').hidden = true; usandoEjemplo = false; marcarEjemplo(null); setTimeout(() => { configurarModo(); actualizarP20(); }); });
+
+async function prepararPrediccion() {
+  if (subcuencas.length) return;
+  const r = await api('/api/umbrales/subcuencas');
+  subcuencas = r.subcuencas || [];
+  $('#listaComid').innerHTML = subcuencas.map((s) => `<option value="${s.comid}">COMID ${s.comid}</option>`).join('');
+  $('#comidAyuda').textContent = r.estado.cargado
+    ? `${r.estado.subcuencas} subcuencas · ${r.estado.registros} umbrales disponibles`
+    : 'Catálogo histórico no cargado';
+  if (!r.estado.cargado) {
+    $('#p20Meta').className = 'inline-msg t-warn';
+    $('#p20Meta').textContent = 'No hay datos históricos auténticos importados. Use simulación solo con fines experimentales.';
+  }
+}
+
+function configurarModo() {
+  const sim = form.elements.tipo_prediccion.value === 'simulacion';
+  form.classList.toggle('modo-simulacion', sim);
+  form.elements.comid.required = !sim;
+  form.elements.p20.readOnly = !sim;
+  $('#p20Tipo').textContent = sim ? 'editable · experimental' : 'histórico · solo lectura';
+  $('#modoNota').className = 'mode-note' + (sim ? ' sim' : '');
+  $('#modoNota').innerHTML = sim
+    ? '<span class="badge t-sim">SIMULACIÓN</span> El P20 es manual y no representa una referencia histórica validada.'
+    : '<span class="badge t-derived">NORMAL</span> El servidor selecciona el P20; el valor del navegador no se utiliza.';
+  if (sim) {
+    $('#p20Meta').className = 'inline-msg t-sim';
+    $('#p20Meta').textContent = 'Modo experimental: ingrese un P20 manual o déjelo vacío para obtener solo el caudal.';
+  } else actualizarP20();
+}
+
+async function actualizarP20() {
+  if (form.elements.tipo_prediccion.value === 'simulacion') return;
+  const comid = form.elements.comid.value, mes = form.elements.mes_sig.value;
+  form.elements.p20.value = '';
+  if (!comid) {
+    $('#p20Meta').className = 'inline-msg'; $('#p20Meta').textContent = 'Seleccione un COMID para recuperar el umbral.'; return;
+  }
+  try {
+    const u = await api(`/api/umbrales/${encodeURIComponent(comid)}/${encodeURIComponent(mes)}`);
+    form.elements.p20.value = u.p20;
+    $('#p20Meta').className = 'inline-msg t-ok';
+    $('#p20Meta').textContent = `Periodo ${u.periodo_inicio} a ${u.periodo_fin} · ${u.numero_observaciones} observaciones · ${u.fuente}`;
+  } catch (ex) {
+    $('#p20Meta').className = 'inline-msg t-warn'; $('#p20Meta').textContent = ex.message;
+  }
+}
+$('#tipoPred').addEventListener('change', configurarModo);
+$('#comid').addEventListener('change', actualizarP20);
+form.elements.mes_sig.addEventListener('change', actualizarP20);
+configurarModo();
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const err = $('#predErr'); err.hidden = true;
@@ -117,14 +171,19 @@ function mostrar(inp, out) {
     $('#resSemTxt').textContent = `Semáforo ${label} · ${fmt(out.razon, 2)} × P20`;
     $('#resSemDesc').textContent = SEM_TXT[out.semaforo];
   } else sem.hidden = true;
-  const p20 = inp.p20 === '' ? null : Number(inp.p20);
+  const p20 = out.p20;
   const rows = [['Caudal actual', Number(inp.q), 't-none'], ['Estimado', out.q_pred, out.semaforo ? SEM[out.semaforo][0] : 't-derived']];
-  if (p20) rows.push(['Umbral P20', p20, 't-crit']);
+  if (p20 !== null) rows.push(['Umbral P20', p20, 't-crit']);
   const max = Math.max(...rows.map((r) => r[1]), 0.001);
   $('#resBars').innerHTML = rows.map(([l, v, c]) =>
     `<div class="bar-row ${c}"><span>${l}</span><span class="track"><i style="width:0%" data-w="${(100 * v / max).toFixed(1)}"></i></span><span class="v">${fmt(v)}</span></div>`).join('');
   requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('#resBars i').forEach((i) => i.style.width = i.dataset.w + '%')));
-  $('#resFuente').innerHTML = usandoEjemplo ? '<span class="badge t-sim">DATOS DE EJEMPLO</span>' : '';
+  const badges = [`<span class="badge t-derived">${out.modelo}</span>`];
+  if (inp.tipo_prediccion === 'simulacion') badges.push('<span class="badge t-sim">SIMULACIÓN</span>');
+  if (usandoEjemplo) badges.push('<span class="badge t-sim">DATOS DE EJEMPLO</span>');
+  if (out.procedencia_umbral) badges.push(`<span class="badge t-none">${out.procedencia_umbral}</span>`);
+  if (out.estado_umbral === 'cero_sin_clasificacion') badges.push('<span class="badge t-warn">P20 = 0 · SIN SEMÁFORO</span>');
+  $('#resFuente').innerHTML = badges.join(' ');
 }
 
 /* ---------- Resumen ---------- */
@@ -170,8 +229,8 @@ async function cargarHistorial() {
   $('#histEmpty').hidden = filas.length > 0;
   $('#tHist').innerHTML = filas.map((p) => {
     const [cls, label] = SEM[p.semaforo ?? 'sin_umbral'];
-    return `<tr><td class="mono">${fecha(p.creado)}</td><td>${MESES[p.mes_sig - 1]}</td>
-      <td class="num">${fmt(p.q)}</td><td class="num hide-s">${fmt(p.pr, 1)}</td><td class="num hide-s">${fmt(p.p20)}</td>
+    return `<tr><td class="mono">${fecha(p.creado)}</td><td class="mono">${p.comid ?? 'No registrado'}</td><td>${p.tipo_prediccion ?? 'sin trazabilidad'}</td><td>${MESES[p.mes_sig - 1]}</td>
+      <td class="num">${fmt(p.q)}</td><td class="num hide-s">${fmt(p.p20)}</td>
       <td class="num"><b>${fmt(p.q_pred)}</b></td><td><span class="badge ${cls}">${label}</span></td>
       <td><button class="del" data-id="${p.id}" aria-label="Borrar registro ${p.id}"><i class="ph-duotone ph-trash" aria-hidden="true"></i></button></td></tr>`;
   }).join('');
@@ -202,7 +261,7 @@ $('#clearAll').addEventListener('click', async () => {
   }
 });
 $('#csv').addEventListener('click', () => {
-  const cols = ['id', 'creado', 'mes_sig', 'q', 'q_lag1', 'q_lag2', 'q_lag3', 'q_lag12', 'pr', 'pr_acum3', 'pr_acum6', 'p20', 'q_pred', 'razon', 'semaforo'];
+  const cols = ['id', 'creado', 'comid', 'mes_referencia', 'mes_sig', 'anio_referencia', 'q', 'q_lag1', 'q_lag2', 'q_lag3', 'q_lag12', 'pr', 'pr_acum3', 'pr_acum6', 'p20', 'q_pred', 'razon', 'semaforo', 'modelo', 'procedencia_umbral', 'tipo_prediccion', 'usuario_responsable'];
   const rows = filas.map((p) => cols.map((c) => c === 'creado' ? new Date(p[c]).toISOString() : p[c] ?? '').join(','));
   const blob = new Blob(['﻿' + [cols.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'predicciones_ayacucho.csv' });
@@ -211,9 +270,14 @@ $('#csv').addEventListener('click', () => {
 
 /* ---------- Ajustes ---------- */
 async function cargarAjustes() {
-  const m = await fetch('/api/modelo').then((r) => r.json());
-  $('#tModelo').innerHTML = [['Tipo', m.tipo], ['Árboles', m.arboles], ['Variables', m.variables.length], ['Predice', m.objetivo]]
+  const [m, u] = await Promise.all([fetch('/api/modelo').then((r) => r.json()), api('/api/admin/umbrales/estado')]);
+  $('#tModelo').innerHTML = [['Nombre', m.nombre], ['Tipo', m.tipo], ['Árboles', m.arboles], ['Variables', m.variables.length], ['Predice', m.objetivo]]
     .map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+  $('#tUmbrales').innerHTML = [
+    ['Estado', u.completo ? 'Completo' : u.cargado ? 'Parcial · revisar diagnóstico' : 'No cargado'], ['Registros', `${u.registros ?? 0} / ${u.esperado.registros}`],
+    ['Subcuencas', `${u.subcuencas ?? 0} / ${u.esperado.subcuencas}`], ['Periodo', u.cargado ? `${u.periodo_inicio} a ${u.periodo_fin}` : '–'],
+    ['Última importación', u.ultima_importacion ? fecha(u.ultima_importacion.creado) : '–'],
+  ].map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
 }
 $('#pwForm').addEventListener('submit', async (e) => {
   e.preventDefault(); const msg = $('#pwMsg');

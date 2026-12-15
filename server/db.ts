@@ -1,11 +1,14 @@
 // SQLite storage (bun:sqlite): admin users, sessions and the history of predictions made from the web.
 import { Database } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { UmbralP20Entrada } from './p20';
 
 const dir = new URL('../data/', import.meta.url);
-mkdirSync(dir, { recursive: true });
-export const db = new Database(fileURLToPath(new URL('app.db', dir)), { create: true });
+const dbPath = process.env.APP_DB_PATH ? resolve(process.env.APP_DB_PATH) : fileURLToPath(new URL('app.db', dir));
+mkdirSync(dirname(dbPath), { recursive: true });
+export const db = new Database(dbPath, { create: true });
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 
 db.exec(`
@@ -21,8 +24,34 @@ CREATE TABLE IF NOT EXISTS predicciones (
   pr REAL, pr_acum3 REAL, pr_acum6 REAL, mes_sig INTEGER, p20 REAL,
   q_pred REAL NOT NULL, razon REAL, semaforo TEXT
 );
+CREATE TABLE IF NOT EXISTS umbrales_p20 (
+  comid INTEGER NOT NULL, mes INTEGER NOT NULL CHECK (mes BETWEEN 1 AND 12),
+  p20 REAL NOT NULL CHECK (p20 >= 0), numero_observaciones INTEGER NOT NULL CHECK (numero_observaciones > 0),
+  periodo_inicio TEXT NOT NULL, periodo_fin TEXT NOT NULL,
+  fuente TEXT NOT NULL, archivo_origen TEXT NOT NULL, hash_sha256 TEXT NOT NULL,
+  importado INTEGER NOT NULL, importado_por INTEGER REFERENCES usuarios(id),
+  PRIMARY KEY (comid, mes)
+);
+CREATE TABLE IF NOT EXISTS importaciones_umbrales (
+  id INTEGER PRIMARY KEY, creado INTEGER NOT NULL, usuario_id INTEGER REFERENCES usuarios(id),
+  archivo TEXT NOT NULL, hash_sha256 TEXT NOT NULL, registros INTEGER NOT NULL, subcuencas INTEGER NOT NULL,
+  periodo_inicio TEXT NOT NULL, periodo_fin TEXT NOT NULL, insertados INTEGER NOT NULL, actualizados INTEGER NOT NULL,
+  estado TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_pred_creado ON predicciones(creado);
+CREATE INDEX IF NOT EXISTS idx_umbral_comid ON umbrales_p20(comid);
 `);
+
+// Additive migration: previous predictions are retained with NULL traceability fields.
+const columnasPred = new Set((db.query('PRAGMA table_info(predicciones)').all() as { name: string }[]).map((c) => c.name));
+const migraciones: Record<string, string> = {
+  comid: 'INTEGER', mes_referencia: 'INTEGER', anio_referencia: 'INTEGER',
+  modelo: 'TEXT', procedencia_umbral: 'TEXT', tipo_prediccion: 'TEXT',
+  usuario_id: 'INTEGER', usuario_responsable: 'TEXT',
+};
+for (const [nombre, tipo] of Object.entries(migraciones)) {
+  if (!columnasPred.has(nombre)) db.exec(`ALTER TABLE predicciones ADD COLUMN ${nombre} ${tipo}`);
+}
 
 // Default account admin / admin (only when there are no users yet)
 if (!(db.query('SELECT COUNT(*) AS n FROM usuarios').get() as { n: number }).n) {
@@ -59,12 +88,74 @@ export interface Prediccion {
   q: number; q_lag1: number; q_lag2: number; q_lag3: number; q_lag12: number;
   pr: number; pr_acum3: number; pr_acum6: number; mes_sig: number; p20: number | null;
   q_pred: number; razon: number | null; semaforo: string | null;
+  comid: number | null; mes_referencia: number; anio_referencia: number | null;
+  modelo: string; procedencia_umbral: string | null; tipo_prediccion: string;
+  usuario_id: number; usuario_responsable: string;
 }
 
 export function guardarPrediccion(p: Prediccion) {
-  db.query(`INSERT INTO predicciones (creado, q, q_lag1, q_lag2, q_lag3, q_lag12, pr, pr_acum3, pr_acum6, mes_sig, p20, q_pred, razon, semaforo)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(Date.now(), p.q, p.q_lag1, p.q_lag2, p.q_lag3, p.q_lag12, p.pr, p.pr_acum3, p.pr_acum6, p.mes_sig, p.p20, p.q_pred, p.razon, p.semaforo);
+  db.query(`INSERT INTO predicciones
+    (creado, q, q_lag1, q_lag2, q_lag3, q_lag12, pr, pr_acum3, pr_acum6, mes_sig, p20, q_pred, razon, semaforo,
+     comid, mes_referencia, anio_referencia, modelo, procedencia_umbral, tipo_prediccion, usuario_id, usuario_responsable)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(Date.now(), p.q, p.q_lag1, p.q_lag2, p.q_lag3, p.q_lag12, p.pr, p.pr_acum3, p.pr_acum6, p.mes_sig,
+      p.p20, p.q_pred, p.razon, p.semaforo, p.comid, p.mes_referencia, p.anio_referencia, p.modelo,
+      p.procedencia_umbral, p.tipo_prediccion, p.usuario_id, p.usuario_responsable);
+}
+
+export interface MetaImportacion { archivo: string; hash: string; fuente: string; usuarioId: number }
+
+export function importarUmbrales(filas: UmbralP20Entrada[], meta: MetaImportacion) {
+  const existe = db.query('SELECT 1 AS ok FROM umbrales_p20 WHERE comid = ? AND mes = ?');
+  const upsert = db.query(`INSERT INTO umbrales_p20
+    (comid, mes, p20, numero_observaciones, periodo_inicio, periodo_fin, fuente, archivo_origen, hash_sha256, importado, importado_por)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(comid, mes) DO UPDATE SET p20=excluded.p20, numero_observaciones=excluded.numero_observaciones,
+      periodo_inicio=excluded.periodo_inicio, periodo_fin=excluded.periodo_fin, fuente=excluded.fuente,
+      archivo_origen=excluded.archivo_origen, hash_sha256=excluded.hash_sha256,
+      importado=excluded.importado, importado_por=excluded.importado_por`);
+  let insertados = 0, actualizados = 0;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const ahora = Date.now();
+    for (const f of filas) {
+      (existe.get(f.comid, f.mes) ? actualizados++ : insertados++);
+      upsert.run(f.comid, f.mes, f.p20, f.numero_observaciones, f.periodo_inicio, f.periodo_fin,
+        meta.fuente, meta.archivo, meta.hash, ahora, meta.usuarioId);
+    }
+    const comids = new Set(filas.map((f) => f.comid)).size;
+    const inicio = filas.reduce((a, f) => f.periodo_inicio < a ? f.periodo_inicio : a, filas[0].periodo_inicio);
+    const fin = filas.reduce((a, f) => f.periodo_fin > a ? f.periodo_fin : a, filas[0].periodo_fin);
+    db.query(`INSERT INTO importaciones_umbrales
+      (creado, usuario_id, archivo, hash_sha256, registros, subcuencas, periodo_inicio, periodo_fin, insertados, actualizados, estado)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completada')`)
+      .run(ahora, meta.usuarioId, meta.archivo, meta.hash, filas.length, comids, inicio, fin, insertados, actualizados);
+    db.exec('COMMIT');
+    return { registros: filas.length, subcuencas: comids, insertados, actualizados, hash_sha256: meta.hash };
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+export function listarSubcuencas() {
+  return db.query(`SELECT comid, COUNT(*) AS meses, MIN(periodo_inicio) AS periodo_inicio, MAX(periodo_fin) AS periodo_fin
+                   FROM umbrales_p20 GROUP BY comid ORDER BY comid`).all();
+}
+
+export function obtenerUmbral(comid: number, mes: number) {
+  return db.query(`SELECT comid, mes, p20, numero_observaciones, periodo_inicio, periodo_fin, fuente,
+                          archivo_origen, hash_sha256, importado
+                   FROM umbrales_p20 WHERE comid = ? AND mes = ?`).get(comid, mes);
+}
+
+export function estadoUmbrales() {
+  const resumen = db.query(`SELECT COUNT(*) AS registros, COUNT(DISTINCT comid) AS subcuencas,
+    MIN(periodo_inicio) AS periodo_inicio, MAX(periodo_fin) AS periodo_fin,
+    MIN(numero_observaciones) AS observaciones_min, MAX(numero_observaciones) AS observaciones_max
+    FROM umbrales_p20`).get() as Record<string, unknown>;
+  const ultima = db.query('SELECT * FROM importaciones_umbrales ORDER BY id DESC LIMIT 1').get();
+  const cargado = Number(resumen.registros) > 0;
+  const completo = Number(resumen.registros) === 1548 && Number(resumen.subcuencas) === 129
+    && Number(resumen.observaciones_min) === 35 && Number(resumen.observaciones_max) === 35;
+  return { cargado, completo, esperado: { registros: 1548, subcuencas: 129, observaciones_por_mes: 35 }, ...resumen, ultima_importacion: ultima ?? null };
 }
 
 export function resumen() {
